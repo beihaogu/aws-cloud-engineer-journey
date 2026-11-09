@@ -262,3 +262,110 @@ associated falls back to the main route table, which has no NAT route.
 Terminated both instances, deleted the NAT Gateway, released its Elastic IP,
 then deleted the VPC (which removed subnets and route tables). NAT Gateways
 bill hourly whether used or not.
+
+# Week 6 — ALB + Auto Scaling
+
+Region: us-east-2. Instances placed in the default VPC's public subnets to
+avoid NAT Gateway cost; in production they would sit in private subnets
+behind the ALB as in the Week 5 layout.
+
+## Setup (Lab 6.1)
+- `alb-sg`: HTTP 80 from anywhere. `app-sg`: TCP 8080 from `alb-sg` only,
+  SSH from my IP. The ALB is just another network peer — the instances
+  never open 8080 to the internet.
+- Launch template `property-api-template`: AL2023, t3.micro, `app-sg`,
+  Week 3 user data.
+- Target group `property-api-tg`: HTTP 8080, health check `/health`.
+- ALB `property-api-alb`: internet-facing, listener 80 → target group.
+- ASG `property-api-asg`: desired 2 / min 1 / max 4, target tracking on
+  average CPU 50%.
+
+`curl http://<alb-dns>/health` → `{"status":"ok"}` (`alb-curl.png`,
+`targets-healthy.png`).
+
+## What went wrong, and what the ALB did about it
+Both targets came up **unhealthy** with no HTTP code — the health check
+could not connect at all (`targets-unhealthy.png`). Working through it:
+
+1. SSH into an instance: `curl localhost:8080/health` → connection refused.
+   So not a security-group problem; the app itself was not listening.
+2. `/var/log/cloud-init-output.log` showed Flask installed and the files
+   written, so user data had run.
+3. `cat /opt/property-api/app.py` → a single comment line. The
+   `week-03/user-data.sh` I committed still had the handbook's placeholder
+   `# ... (same app.py content from Week 0) ...` where the real code
+   belongs. In Week 3 I had pasted the full file into the console by hand,
+   so it worked there; the committed template was never exercised until the
+   launch template used it.
+
+While I was debugging, the ASG — with ELB health checks enabled — decided
+one instance was unhealthy, terminated it, and launched a replacement
+(`asg-replacement.png`). That is Lab 6.2's self-healing behaviour, seen
+before I asked for it. Since the replacement used the same broken template
+it would have looped, so I temporarily switched the ASG back to EC2-only
+health checks, fixed `app.py` on both instances by hand, and the targets
+went healthy.
+
+Fix for the template: replace the placeholder with the actual `app.py`
+contents in `user-data.sh`, publish a new launch template version, and
+point the ASG at `Latest`.
+
+Second lesson for the write-up: "unhealthy with no response code" means the
+check never got a TCP connection — look at the instance and the security
+group, not at the path.
+
+## Lab 6.2 — scaling test
+_To be completed after the template fix: terminate one instance, confirm
+replacement within ~2 min; run `stress-ng --cpu 2 --timeout 300` on one
+instance and capture CloudWatch CPU + ASG desired-capacity change
+(`cloudwatch-scale-out.png`)._
+
+## Cleanup
+ASG → ALB → target group → launch template, in that order.
+
+
+# Week 7 — Serverless & Event-Driven
+
+Region: us-east-2.
+
+## Lab 7.1 — API Gateway → Lambda → DynamoDB
+
+Re-hosted PropertyLite's `GET /properties/<id>` without a server:
+
+curl → API Gateway (HTTP API, route GET /properties/{id})
+→ Lambda get-property (Python 3.12, lambda_function.py)
+→ DynamoDB table Properties (get_item on L_ListingID)
+→ JSON back through the same path
+
+
+Same request, same response shape as the EC2 version from Week 3 — but
+nothing is running between requests, and nothing is billed between requests.
+
+**Permissions.** The function's execution role got one inline policy:
+`dynamodb:GetItem` on `arn:aws:dynamodb:us-east-2:<account>:table/Properties`.
+Not the managed `AmazonDynamoDBReadOnlyAccess` — that would let the function
+read every table in the account. Same least-privilege rule as Week 2.
+
+**Bug found (Debug 7.3 in practice).** The first curl returned
+`{"message": "Internal Server Error"}`, which says nothing. CloudWatch Logs
+for the function showed the real cause (`decimal-error.png`):
+
+> TypeError: Object of type Decimal is not JSON serializable
+
+boto3 returns DynamoDB numbers as `Decimal`, which `json.dumps` cannot
+encode. The handbook's sample code has this bug. Fix: `json.dumps(item,
+default=str)`. Lesson: for Lambda, the API response is never the diagnosis —
+go to the logs first.
+
+Verification: `curl-lambda.png`.
+
+## Lab 7.2 — SQS with dead-letter queue
+
+Created `property-dlq`, then `property-queue` with a redrive policy pointing
+at the DLQ with `maxReceiveCount = 3`: a message received three times without
+being deleted is moved to the DLQ instead of blocking the main queue forever.
+Sent one message and received it back (`sqs-receive.png`); the MessageId
+matched on both ends.
+
+## Cleanup
+Deleted the API, the Lambda function, both queues, and the DynamoDB table.
