@@ -348,7 +348,7 @@ read every table in the account. Same least-privilege rule as Week 2.
 
 **Bug found (Debug 7.3 in practice).** The first curl returned
 `{"message": "Internal Server Error"}`, which says nothing. CloudWatch Logs
-for the function showed the real cause (`decimal-error.png`):
+for the function showed the real cause:
 
 > TypeError: Object of type Decimal is not JSON serializable
 
@@ -369,3 +369,143 @@ matched on both ends.
 
 ## Cleanup
 Deleted the API, the Lambda function, both queues, and the DynamoDB table.
+
+# Week 8 — Infrastructure as Code (Terraform)
+
+Region: us-east-2. Terraform v1.17.2, installed from the `hashicorp/tap`
+Homebrew tap (Terraform left Homebrew core after its 2023 license change;
+`brew install terraform` no longer works).
+
+## What this does
+`main.tf` rebuilds the Week 5 VPC — two AZs, two public and two private
+subnets, one NAT Gateway, route tables — using the community
+`terraform-aws-modules/vpc/aws` module. In Week 5 that was ~20 minutes of
+console clicks and a cleanup checklist; here it is one file and two commands.
+
+## The three commands
+- `terraform init` — downloads the AWS provider and the VPC module into
+  `.terraform/`. Run once per directory (and again if providers/modules
+  change).
+- `terraform plan` — compares what the files describe against what the
+  state file says exists, and prints exactly what it would create, change
+  or destroy. Nothing is touched. Read every line before `apply` — this is
+  the safety check. (`terraform-plan.png`)
+- `terraform apply` — runs the plan for real after a typed `yes`, then
+  records every resource it created in `terraform.tfstate`.
+  (`terraform-apply.png`, `vpc-console.png`)
+- `terraform destroy` — reads the state and deletes everything it owns, in
+  dependency order. The NAT Gateway, Elastic IP and subnets that had to be
+  removed by hand in Week 5 go away in one command. (`terraform-destroy.png`)
+
+## How Terraform authenticates
+It uses the same credential chain as the AWS CLI — environment variables,
+then `~/.aws/credentials`. The access key from Week 1 is what every API
+call is signed with, so Terraform has exactly the permissions of that IAM
+user. The `.pem` key pair is unrelated: it only authenticates SSH sessions
+to instances, not API calls.
+
+## Why state matters
+`terraform.tfstate` is Terraform's record of what it has built and the
+real-world IDs behind each resource. Without it, `plan` cannot tell a
+missing resource from one it never created. It also contains every
+attribute of every resource — including secrets like database passwords —
+so `*.tfstate*` and `.terraform/` are in `.gitignore`.
+
+**Drift (Debug Lab 8.2):** if a managed resource is changed or deleted in
+the console, state and reality disagree. `terraform plan` will then try to
+recreate or "fix" it, sometimes failing on limits or conflicts. Recovery is
+`terraform import` (bring an existing resource under management) or
+`terraform state rm` (forget one that is really gone). Rule: once Terraform
+owns a resource, the console is read-only for it.
+
+# Week 9 — Containers & Orchestration
+
+Containerized PropertyLite, pushed the image to ECR, and deployed it on ECS Fargate with Terraform. Same `app.py` as Week 0/3, but there is no server for me to manage anymore.
+
+## How the pieces fit
+
+| Piece | What it is | Week 6 equivalent |
+|---|---|---|
+| Image (in ECR) | The packaged app: Python + Flask + `app.py` + the CSV | AMI |
+| Task definition | A spec for running the container: image, CPU/memory, port, IAM role, logging. Runs nothing by itself | Launch template |
+| Task | One running container started from the task definition | EC2 instance |
+| Service | Keeps the desired number of tasks running and replaces any that stop | Auto Scaling Group |
+| Cluster | Logical grouping for the service and its tasks | — |
+
+Flow:
+
+```
+app.py --docker build--> image --docker push--> ECR
+                                                 |
+terraform apply --> VPC + SG + IAM role          | pull
+                    + cluster                    v
+                    + task definition  --> service --> task <-- curl :8080/health
+```
+
+Terraform creates the task definition and the service. It does not create the task: the service sees "desired 1, running 0" and starts one from the task definition. That is why `terraform state list` has no task in it.
+
+ECR is to Docker what GitHub is to git: I build locally, `docker push` to ECR, and ECS pulls from there. My laptop is not involved once the image is pushed.
+
+## What I ran
+
+Build and push (region is `us-east-2`):
+
+```bash
+cd propertylite
+docker build --platform linux/amd64 -t property-api .
+
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+ECR=$ACCOUNT_ID.dkr.ecr.us-east-2.amazonaws.com
+
+aws ecr create-repository --repository-name property-api
+aws ecr get-login-password | docker login --username AWS --password-stdin $ECR
+docker tag property-api:latest $ECR/property-api:latest
+docker push $ECR/property-api:latest
+```
+
+Deploy:
+
+```bash
+cd week-09
+terraform init
+terraform plan
+terraform apply
+```
+
+Verify:
+
+```bash
+aws ecs wait services-stable --cluster training-cluster --services property-api-service
+
+TASK_ARN=$(aws ecs list-tasks --cluster training-cluster --query "taskArns[0]" --output text)
+ENI_ID=$(aws ecs describe-tasks --cluster training-cluster --tasks $TASK_ARN \
+  --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value" --output text)
+PUBLIC_IP=$(aws ec2 describe-network-interfaces --network-interface-ids $ENI_ID \
+  --query "NetworkInterfaces[0].Association.PublicIp" --output text)
+curl http://$PUBLIC_IP:8080/health
+```
+
+Result: `{"status":"ok"}`. The task needs about a minute after `apply` to go from provisioning to running, so the first check can look stuck.
+
+## Changes from the handbook
+
+- **`--platform linux/amd64` on build.** My Mac is Apple Silicon, so the default build is arm64, while Fargate runs x86_64 by default. An arm64 image fails on start with `exec format error`.
+- **Added a security group.** The handbook's service has no `security_groups`, so it falls back to the VPC default group, which does not allow inbound 8080. I added one that allows 8080 in and all traffic out.
+- **Added `awslogs` logging.** The handbook's task definition has no log configuration, so there would be nothing in CloudWatch Logs to debug with. Logs go to `/ecs/property-api`.
+- **No NAT gateway or private subnets.** The task runs in a public subnet with `assign_public_ip = true`, so NAT is not needed and costs money.
+- **`us-east-2` instead of `us-east-1`**, and the account ID comes from `aws_caller_identity` instead of being hardcoded.
+
+## Cleanup
+
+```bash
+terraform destroy
+aws ecr delete-repository --repository-name property-api --force
+```
+
+## Files
+
+- `Dockerfile` — copy of `propertylite/Dockerfile`
+- `main.tf` — VPC, security group, log group, IAM role, cluster, task definition, service
+- `task-definition.json` — exported with `aws ecs describe-task-definition`
+- `screenshots/running-task.png` — the task in RUNNING state in the ECS console
+- `screenshots/curl-health.png` — the live `curl` response

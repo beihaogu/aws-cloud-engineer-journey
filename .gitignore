@@ -5,4 +5,9 @@
    .env
    .venv/
    *.csv.bak
-   rets_property.sql
+   rets_property.sql.terraform/
+*.tfstate*
+.DS_Store
+
+.terraform/
+*.tfstate*
