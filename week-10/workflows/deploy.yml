@@ -1,0 +1,30 @@
+name: Deploy PropertyLite to ECS
+on:
+  push:
+    branches: [main]
+    paths:
+      - "propertylite/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      ECR: 374186048566.dkr.ecr.us-east-2.amazonaws.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::374186048566:role/github-actions-deploy-role
+          aws-region: us-east-2
+      - run: aws ecr get-login-password | docker login --username AWS --password-stdin $ECR
+      - run: |
+          docker build -t $ECR/property-api:latest propertylite
+          docker push $ECR/property-api:latest
+      - run: |
+          aws ecs update-service --cluster training-cluster --service property-api-service --force-new-deployment
+          aws ecs wait services-stable --cluster training-cluster --services property-api-service
