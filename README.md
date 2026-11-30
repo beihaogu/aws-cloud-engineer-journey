@@ -509,3 +509,97 @@ aws ecr delete-repository --repository-name property-api --force
 - `task-definition.json` — exported with `aws ecs describe-task-definition`
 - `screenshots/running-task.png` — the task in RUNNING state in the ECS console
 - `screenshots/curl-health.png` — the live `curl` response
+
+# Week 10 — CI/CD & DevOps Practices
+
+A push to `main` that touches `propertylite/` now builds the image, pushes it to ECR, and rolls the ECS service onto the new version. GitHub Actions authenticates to AWS through OIDC, so no AWS access key is stored anywhere in GitHub.
+
+## What the pipeline does
+
+```
+git push (main, propertylite/**)
+        |
+        v
+GitHub Actions job
+  1. checkout
+  2. get short-lived AWS credentials via OIDC (assume github-actions-deploy-role)
+  3. docker build + push to ECR  (property-api:latest)
+  4. aws ecs update-service --force-new-deployment
+  5. aws ecs wait services-stable
+        |
+        v
+ECS service starts a new task from the new image and stops the old one
+```
+
+The workflow that actually runs lives at the repo root, `.github/workflows/deploy.yml`, because GitHub only reads workflows from there. `week-10/.github/workflows/deploy.yml` is a copy for this week's deliverable.
+
+## Why OIDC is safer than access keys in GitHub secrets
+
+**How it works.** For each job, GitHub issues a signed OIDC token (a JWT) that states which repo and ref the job is running for. `aws-actions/configure-aws-credentials` sends that token to AWS STS (`AssumeRoleWithWebIdentity`). AWS verifies the signature against the GitHub OIDC provider registered in IAM, checks the role's trust policy conditions, and returns temporary credentials for that one job.
+
+Compared to an IAM user's access key saved as a GitHub secret:
+
+| | Access key in GitHub secrets | OIDC role |
+|---|---|---|
+| What is stored in GitHub | A long-lived secret | Nothing secret, only the role ARN |
+| Lifetime | Valid until someone rotates or deletes it | About an hour, issued per run |
+| If it leaks | Works from anywhere, for anyone, until noticed | Expires on its own; nothing reusable to steal from the repo settings |
+| Who can use it | Whoever holds the key | Only workflows whose token matches the trust policy (`repo:beihaogu@*/aws-cloud-engineer-journey@*:*`) |
+| Rotation | Manual, easy to forget | Not needed |
+| Audit trail | Calls show up as the IAM user | CloudTrail records the `AssumeRoleWithWebIdentity` call with the repo and ref |
+
+The trust policy is what makes this safe. It has two conditions:
+
+- `aud` must be `sts.amazonaws.com`
+- `sub` must match `repo:beihaogu@*/aws-cloud-engineer-journey@*:*`
+
+A workflow in any other repo gets a token with a different `sub`, so AWS refuses it. A trust policy with `repo:*` would let any GitHub repo assume the role, which is the main mistake to avoid.
+
+**What OIDC does not fix.** It controls who can get credentials, not what those credentials can do. This role has `AmazonECS_FullAccess` and `AmazonEC2ContainerRegistryPowerUser`, which is broader than the pipeline needs and is acceptable for this lab only. In a real setup I would scope the policy to this one ECR repository and this one ECS service, tighten `sub` to `ref:refs/heads/main` so only the main branch can deploy, and replace the two `*` wildcards with the real owner ID and repository ID so the trust is tied to this exact repository and not only to its name.
+
+## What broke (Debug Lab 10.2)
+
+The first run failed at `configure-aws-credentials` with:
+
+```
+Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity
+```
+
+The account, the OIDC provider, the audience, and the job permissions were all correct. The cause was the `sub` condition. The handbook's pattern is `repo:<user>/<repo>:*`, but repositories created after July 15, 2026 get a `sub` claim that also carries immutable numeric IDs:
+
+```
+repo:OWNER@OWNER-ID/REPO@REPO-ID:ref:refs/heads/BRANCH
+```
+
+This repo was created after that date, so the token's `sub` never matched the old pattern. Updating the role's trust policy to the new format fixed it, and re-running the job went green without any change to the workflow.
+
+Lesson: when AWS refuses the token, check what the token actually says before changing anything else. The real `sub` shows up in CloudTrail on the failed `AssumeRoleWithWebIdentity` event, and `gh api /repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix GitHub uses for the repo.
+
+## Changes from the handbook
+
+- **Workflow at the repo root**, not under `week-10/`, so it actually triggers.
+- **`paths` filter** so only changes under `propertylite/` (or to the workflow itself) deploy. Editing a README should not redeploy the service.
+- **`aws ecs wait services-stable`** after `update-service`, so a green run means the new task is actually running, not only that a redeploy was requested.
+- **`permissions` set on the job** (`id-token: write`, `contents: read`). Without `id-token: write` the job cannot request an OIDC token.
+- **`us-east-2`** instead of `us-east-1`.
+- OIDC provider and role created with the AWS CLI instead of the console.
+- **Trust policy `sub` uses the immutable-ID format**.
+
+## Proving it ships code
+
+Changed `/health` in `propertylite/app.py` to return a version marker:
+
+```python
+return jsonify(status="ok", version="1.1")
+```
+
+- Before the push: `curl http://<task-ip>:8080/health` returns `{"status":"ok"}`
+- After the pipeline finishes: the same request returns `{"status":"ok","version":"1.1"}`
+
+The task's public IP changes on every deployment, so the IP has to be looked up again after each run.
+
+## Files
+
+- `.github/workflows/deploy.yml` — copy of the workflow at the repo root
+- `actions_green_check.png` — the successful run in the Actions tab
+- `curl_version.png` — `/health` returning the version marker
