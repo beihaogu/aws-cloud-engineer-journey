@@ -603,3 +603,77 @@ The task's public IP changes on every deployment, so the IP has to be looked up 
 - `.github/workflows/deploy.yml` — copy of the workflow at the repo root
 - `actions_green_check.png` — the successful run in the Actions tab
 - `curl_version.png` — `/health` returning the version marker
+
+# Week 11 — Observability & Cost Optimization
+
+Monitoring PropertyLite on ECS Fargate with CloudWatch: a dashboard, a CPU alarm wired to SNS email, and a load test that drives the alarm into `ALARM`. Then a cost review with Cost Explorer and Trusted Advisor.
+
+Region: **us-east-2** (all handbook `us-east-1` references replaced).
+
+## What's in this folder
+
+| File | Purpose |
+|---|---|
+| `main.tf` | Week 9 Terraform (VPC + ECS cluster/service/task definition), copied here to bring the service back up |
+| `dashboard.json` | CloudWatch dashboard body (ECS service CPU) |
+
+## Steps
+
+### 1. Bring the service back up
+The Week 10 environment had been destroyed, so the Week 9 Terraform was copied into `week-11/` (only `.tf` files — no `.terraform/` or state) and re-applied.
+
+```bash
+terraform init
+terraform apply
+```
+
+The ECR repo `property-api` still existed; the image was rebuilt (`--platform linux/amd64`) and pushed.
+
+### 2. Dashboard (CLI)
+```bash
+aws cloudwatch put-dashboard --dashboard-name training-dashboard \
+  --dashboard-body file://dashboard.json --region us-east-2
+```
+Metric: `AWS/ECS` → `CPUUtilization`, dimensions `ServiceName=property-api-service`, `ClusterName=training-cluster`, 60s average. A `"region"` property was added to the widget, as the account is not in us-east-1.
+
+### 3. SNS topic + alarm
+```bash
+TOPIC_ARN=$(aws sns create-topic --name training-alerts --region us-east-2 --query TopicArn --output text)
+aws sns subscribe --topic-arn $TOPIC_ARN --protocol email --notification-endpoint <email> --region us-east-2
+# confirm the subscription email
+
+aws cloudwatch put-metric-alarm \
+  --alarm-name high-cpu-property-api \
+  --namespace AWS/ECS --metric-name CPUUtilization \
+  --dimensions Name=ServiceName,Value=property-api-service Name=ClusterName,Value=training-cluster \
+  --statistic Average --period 60 --evaluation-periods 2 --threshold 70 \
+  --comparison-operator GreaterThanThreshold \
+  --alarm-actions $TOPIC_ARN --region us-east-2
+```
+Alarm condition: CPU > 70% for 2 consecutive 1-minute datapoints.
+
+### 4. Load test
+The handbook reuses Week 6's `stress`, which needs SSH into an instance. Fargate has no SSH, so load was generated from the laptop instead:
+
+```bash
+hey -z 10m -c 100 http://$PUBLIC_IP:8080/properties
+```
+
+Result: CPU spiked past 70%, held for two datapoints, and the alarm went `OK → ALARM`, publishing to the SNS topic.
+
+### 5. Cost review (Lab 11.2)
+- **Cost Explorer** (grouped by Service, last 7 days / 3 months): **$0.00**. All usage was covered by Free Tier and account credits, and every lab has been torn down at the end of its week.
+- **Trusted Advisor**: on the Basic support plan only core checks (security, service limits) are available; "Low Utilization EC2 Instances" needs a paid support plan, and no EC2 instances were running anyway.
+- The same cost view is available from the CLI (us-east-1 endpoint, $0.01 per request):
+  ```bash
+  aws ce get-cost-and-usage --region us-east-1 \
+    --time-period Start=2026-12-01,End=2026-12-08 \
+    --granularity MONTHLY --metrics UnblendedCost \
+    --group-by Type=DIMENSION,Key=SERVICE
+  ```
+
+## Cleanup
+```bash
+terraform destroy
+```
+Kept for Week 12, all within the free tier: dashboard `training-dashboard`, alarm `high-cpu-property-api`, SNS topic `training-alerts`, ECR repo `property-api`.
