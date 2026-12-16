@@ -1,0 +1,11 @@
+[23:32:04] live=blue idle=green -> deploying 374186048566.dkr.ecr.us-east-2.amazonaws.com/property-api:fbeb420 (version fbeb420) to green
+[23:32:06] registered arn:aws:ecs:us-east-2:374186048566:task-definition/propertylite-prod:2
+[23:32:07] test listener (:8080) -> green
+[23:32:08] propertylite-green -> 2 x propertylite-prod:2
+[23:35:43] green: 2 healthy targets
+[23:35:43] smoke test OK: green serves fbeb420 and reads DynamoDB
+[23:35:44] prod listener weights: blue=90 green=10
+[23:36:15] prod listener weights: blue=0 green=100
+[23:36:27] prod listener weights: blue=100 green=0
+[23:36:27] ABORT: only 1/10 prod probes returned fbeb420 after cutover (rolled traffic back). Prod listener untouched (still 100% blue). Scaling green back to 0.
+[23:36:28] propertylite-green desired count -> 0

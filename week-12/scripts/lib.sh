@@ -65,6 +65,21 @@ scale() { # scale <colour> <count>
   log "$SVC_PREFIX-$1 desired count -> $2"
 }
 
+# ALB listener changes are eventually consistent: measured ~11-13 s before every
+# ALB node applies new weights. Never judge a cutover (or scale anything down)
+# until prod has *actually* answered with the expected version N times in a row.
+wait_serving() { # wait_serving <url> <version> <timeout_s> [consecutive=10]
+  local need="${4:-10}" streak=0 deadline=$(( $(date +%s) + $3 )) v
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    v=$(health_version "$1" || true)
+    if [ "$v" = "$2" ]; then streak=$((streak + 1)); else streak=0; fi
+    [ "$streak" -ge "$need" ] && { log "$1 serves $2 ($need in a row)"; return 0; }
+    sleep 0.3
+  done
+  log "$1 did not settle on $2 within $3 s (last: ${v:-none})"
+  return 1
+}
+
 health_version() { # health_version <url>
   curl -fsS --max-time 5 "$1/health" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null
 }

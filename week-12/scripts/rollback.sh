@@ -22,12 +22,16 @@ else
   log "$GOOD already has $RUNNING healthy targets (warm standby)"
 fi
 
+# Image tag == commit sha == the version /health reports.
+GOOD_TD=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SVC_PREFIX-$GOOD" --query 'services[0].taskDefinition' --output text)
+GOOD_VERSION=$(aws ecs describe-task-definition --task-definition "$GOOD_TD" --query 'taskDefinition.containerDefinitions[0].image' --output text | sed 's/.*://')
+
 T_FLIP=$(now)
 if [ "$GOOD" = blue ]; then set_weights 100 0; else set_weights 0 100; fi
-sleep 2
-V=$(health_version "http://$ALB_DNS")
+# Wait for the ALB to propagate the new weights before removing anything.
+wait_serving "http://$ALB_DNS" "$GOOD_VERSION" 90 || { log "ROLLBACK NOT CONFIRMED: $BAD left running"; exit 1; }
 T_DONE=$(now)
-log "prod now serves version $V from $GOOD"
+log "prod now serves version $GOOD_VERSION from $GOOD"
 point_test_listener "$BAD"
-[ "${SCALE_DOWN_BAD:-true}" = true ] && scale "$BAD" 0
+if [ "${SCALE_DOWN_BAD:-true}" = true ]; then scale "$BAD" 0; fi
 python3 -c "print(f'TIMING total={$T_DONE-$T0:.0f}s traffic_flip={$T_DONE-$T_FLIP:.1f}s')" >&2

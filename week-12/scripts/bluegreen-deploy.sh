@@ -20,11 +20,23 @@ discover
 LIVE=$(live_color)
 IDLE=$(other "$LIVE")
 T0=$(now)
-log "live=$LIVE idle=$IDLE -> deploying $IMAGE (version $VERSION) to $IDLE"
+LIVE_VERSION=$(health_version "http://$ALB_DNS" || echo unknown)
+log "live=$LIVE ($LIVE_VERSION) idle=$IDLE -> deploying $IMAGE (version $VERSION) to $IDLE"
 
+# Before cutover: prod was never touched, just drop the idle colour.
 abort() {
-  log "ABORT: $1. Prod listener untouched (still 100% $LIVE). Scaling $IDLE back to 0."
+  log "ABORT: $1. Prod listener untouched (100% $LIVE). Scaling $IDLE back to 0."
   scale "$IDLE" 0
+  exit 1
+}
+
+# After (partial) cutover: put traffic back, wait until prod really serves the
+# old version again, and only then remove the new tasks.
+abort_after_cutover() {
+  log "ABORT after cutover: $1. Rolling traffic back to $LIVE."
+  w 0 100
+  wait_serving "http://$ALB_DNS" "$LIVE_VERSION" 90 || log "WARNING: rollback not confirmed; leaving $IDLE running"
+  [ "$(health_version "http://$ALB_DNS" || true)" = "$LIVE_VERSION" ] && scale "$IDLE" 0
   exit 1
 }
 
@@ -64,23 +76,17 @@ w() { if [ "$IDLE" = blue ]; then set_weights "$1" "$2"; else set_weights "$2" "
 T_CUT=$(now)
 if [ "$CANARY_SECONDS" -gt 0 ]; then
   w 10 90
+  # The canary only starts once the new weights have propagated (first hit on the new version).
+  wait_serving "http://$ALB_DNS" "$VERSION" 90 1 || abort_after_cutover "canary weights never took effect"
   sleep "$CANARY_SECONDS"
-  [ "$(healthy_count "$IDLE")" -ge "$DESIRED" ] || { w 0 100; abort "idle lost health during canary"; }
+  [ "$(healthy_count "$IDLE")" -ge "$DESIRED" ] || abort_after_cutover "idle lost health during canary"
 fi
 w 100 0
 
-# 5. Verify prod now serves the new version; otherwise flip straight back.
-ok=0
-for _ in $(seq 1 10); do
-  [ "$(health_version "http://$ALB_DNS" || true)" = "$VERSION" ] && ok=$((ok + 1))
-  sleep 1
-done
-if [ "$ok" -lt 8 ]; then
-  w 0 100
-  abort "only $ok/10 prod probes returned $VERSION after cutover (rolled traffic back)"
-fi
+# 5. Verify prod settles on the new version (allowing for ALB propagation);
+#    otherwise put the traffic back.
+wait_serving "http://$ALB_DNS" "$VERSION" 90 || abort_after_cutover "prod did not settle on $VERSION"
 T_DONE=$(now)
-log "prod serves $VERSION ($ok/10 probes)"
 
 # 6. Old colour becomes the standby target of the test listener.
 point_test_listener "$LIVE"
