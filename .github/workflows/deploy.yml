@@ -1,11 +1,17 @@
-name: Deploy PropertyLite to ECS
+name: Deploy PropertyLite to production (blue/green)
 on:
   push:
     branches: [main]
     paths:
       - "propertylite/**"
+      - "week-12/scripts/**"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
+
+# Never run two cutovers at once.
+concurrency:
+  group: propertylite-prod
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -14,17 +20,34 @@ jobs:
       id-token: write
       contents: read
     env:
+      AWS_REGION: us-east-2
       ECR: 374186048566.dkr.ecr.us-east-2.amazonaws.com
+      CLUSTER: propertylite-prod
+      CANARY_SECONDS: "30"
     steps:
       - uses: actions/checkout@v4
+
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::374186048566:role/github-actions-deploy-role
           aws-region: us-east-2
-      - run: aws ecr get-login-password | docker login --username AWS --password-stdin $ECR
-      - run: |
-          docker build -t $ECR/property-api:latest propertylite
+
+      - name: Log in to ECR
+        run: aws ecr get-login-password | docker login --username AWS --password-stdin $ECR
+
+      - name: Build and push (immutable tag = commit sha)
+        run: |
+          VERSION=$(git rev-parse --short HEAD)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          docker build --platform linux/amd64 --build-arg APP_VERSION=$VERSION \
+            -t $ECR/property-api:$VERSION -t $ECR/property-api:latest propertylite
+          docker push $ECR/property-api:$VERSION
           docker push $ECR/property-api:latest
-      - run: |
-          aws ecs update-service --cluster training-cluster --service property-api-service --force-new-deployment
-          aws ecs wait services-stable --cluster training-cluster --services property-api-service
+
+      - name: Blue/green deploy (health-gated cutover, auto-abort)
+        run: bash week-12/scripts/bluegreen-deploy.sh "$ECR/property-api:$VERSION" "$VERSION"
+
+      - name: Verify production version
+        run: |
+          DNS=$(aws elbv2 describe-load-balancers --names propertylite-prod-alb --query 'LoadBalancers[0].DNSName' --output text)
+          curl -fsS "http://$DNS/health" | tee /dev/stderr | jq -e --arg v "$VERSION" '.version == $v'

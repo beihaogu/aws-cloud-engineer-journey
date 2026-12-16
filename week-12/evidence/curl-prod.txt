@@ -1,0 +1,10 @@
+$ curl http://propertylite-prod-alb-609553138.us-east-2.elb.amazonaws.com/health
+{"status": "ok", "version": "97984e1"}  [HTTP 200]
+$ curl http://propertylite-prod-alb-609553138.us-east-2.elb.amazonaws.com/properties
+[{"L_SystemPrice": "450000", "L_ListingID": "R100234", "L_Status": "Active", "L_Keyword2": "3", "LM_Dec_3": "2", "LM_Int2_3": "1450", "L_City": "Sacramento"}, {"L_SystemPrice": "395000", "L_ListingID": "R100235", "L_Status": "Active", "L_Keyword2": "4", "L_City": "Fresno", "LM_Dec_3": "2.5", "LM_Int2_3": "1900"}, {"L_SystemPrice": "299000", "L_ListingID": "R100236", "L_Status": "Pending", "L_Keyword2": "2", "L_City": "Sacramento", "LM_Int2_3": "900", "LM_Dec_3": "1"}]  [HTTP 200]
+$ curl http://propertylite-prod-alb-609553138.us-east-2.elb.amazonaws.com/properties?city=sacramento
+[{"L_SystemPrice": "450000", "L_ListingID": "R100234", "L_Status": "Active", "L_Keyword2": "3", "LM_Dec_3": "2", "LM_Int2_3": "1450", "L_City": "Sacramento"}, {"L_SystemPrice": "299000", "L_ListingID": "R100236", "L_Status": "Pending", "L_Keyword2": "2", "L_City": "Sacramento", "LM_Int2_3": "900", "LM_Dec_3": "1"}]  [HTTP 200]
+$ curl http://propertylite-prod-alb-609553138.us-east-2.elb.amazonaws.com/properties/R100235
+{"L_SystemPrice": "395000", "L_ListingID": "R100235", "L_Status": "Active", "L_Keyword2": "4", "L_City": "Fresno", "LM_Dec_3": "2.5", "LM_Int2_3": "1900"}  [HTTP 200]
+$ curl http://propertylite-prod-alb-609553138.us-east-2.elb.amazonaws.com/properties/NOPE
+{"error": "not found"}  [HTTP 404]
