@@ -1,13 +1,23 @@
-   .terraform/
-   *.tfstate
-   *.tfstate.*
-   *.pem
-   .env
-   .venv/
-   *.csv.bak
-   rets_property.sql.terraform/
-*.tfstate*
-.DS_Store
-
+# Terraform — never commit providers or state (a 729MB provider once broke a push)
 .terraform/
-*.tfstate*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+terraform.tfvars
+crash.log
+
+# Secrets / local env
+*.pem
+.env
+.venv/
+propertylite/path/
+
+# Data dumps
+*.csv.bak
+rets_property.sql
+
+# OS / misc
+.DS_Store
+__pycache__/
+aws-cloud-engineer-intern-handbook.pdf
