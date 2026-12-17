@@ -38,6 +38,8 @@ resource "aws_dynamodb_table_item" "seed" {
   hash_key   = aws_dynamodb_table.properties.hash_key
 
   item = jsonencode({
-    for k, v in each.value : k => (contains(local.numeric_cols, k) ? { N = v } : { S = v }) if v != ""
+    # tostring(tonumber()) normalises "2.0" -> "2" the way DynamoDB stores it;
+    # without it every plan shows a perpetual diff on these items.
+    for k, v in each.value : k => (contains(local.numeric_cols, k) ? { N = tostring(tonumber(v)) } : { S = v }) if v != ""
   })
 }

@@ -1,0 +1,4 @@
+us-east-2a	2026-12-16T16:08:06.512000-08:00	2026-12-16T16:15:56.167000-08:00	STOPPED	ServiceSchedulerInitiated	Scaling activity initiated by (deployment ecs-svc/6875537730664380326)
+us-east-2b	2026-12-16T16:08:06.512000-08:00	2026-12-16T16:15:51.606000-08:00	STOPPED	ServiceSchedulerInitiated	Scaling activity initiated by (deployment ecs-svc/6875537730664380326)
+us-east-2a	2026-12-16T16:51:05.640000-08:00	2026-12-16T17:00:19.724000-08:00	STOPPED	UserInitiated	AZ failure drill (us-east-2a)
+us-east-2a	2026-12-16T16:59:22.725000-08:00	2026-12-16T17:02:11.776000-08:00	STOPPED	UserInitiated	AZ failure drill (us-east-2a)

@@ -1,0 +1,13 @@
+[00:58:32] RPO marker written (acknowledged) just before failure: DRILL-20261217T005831
+[00:58:33] data before: items+digest = 4 e101ff12aa4cf037
+[00:58:33] live=blue service=propertylite-blue  failing AZ=us-east-2a (subnet-07f1f908045914411)  surviving AZ=us-east-2b (subnet-066fc419a1890153a)
+[00:58:34] tasks before: us-east-2a:1 us-east-2b:1  healthy=2
+[00:58:34] === t=0 FAILURE INJECTED (stop us-east-2a) ===
+[00:58:36] stopped dff0dbaef5344e54bf7096d176274e06
+[00:58:38] t=3.5s healthy=2 tasks=[us-east-2b:1 ]
+[00:59:23] t=48.7s healthy=1 tasks=[us-east-2b:1 ]
+[00:59:57] t=82.3s healthy=2 tasks=[us-east-2a:1 us-east-2b:1 ]
+TIMING full_capacity_restored=82.4s
+[00:59:58] data after:  items+digest = 4 e101ff12aa4cf037 (before: 4 e101ff12aa4cf037)
+RPO 0: last acknowledged write (DRILL-20261217T005831) present, table digest unchanged
+[01:00:00] done. tasks: us-east-2a:1 us-east-2b:1 

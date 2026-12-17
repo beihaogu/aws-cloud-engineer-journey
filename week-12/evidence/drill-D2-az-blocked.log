@@ -1,0 +1,19 @@
+[01:00:33] RPO marker written (acknowledged) just before failure: DRILL-20261217T010033
+[01:00:34] data before: items+digest = 4 bc06f683b7ef15a7
+[01:00:34] live=blue service=propertylite-blue  failing AZ=us-east-2a (subnet-07f1f908045914411)  surviving AZ=us-east-2b (subnet-066fc419a1890153a)
+[01:00:36] tasks before: us-east-2a:1 us-east-2b:1  healthy=2
+[01:00:37] === t=0 FAILURE INJECTED (block us-east-2a) ===
+[01:00:38] private subnet subnet-07f1f908045914411 now behind deny-all NACL acl-0403fec701bfe0147
+[01:00:40] stopped 9d851e4b5f2d4c619b547a7cc0e1df8f
+[01:00:40] observing ECS without operator action for 180s
+[01:00:43] t=5.7s healthy=2 tasks=[us-east-2b:1 ]
+[01:00:47] t=9.5s healthy=1 tasks=[us-east-2b:1 ]
+TIMING not_self_healed_after=182.6s (capacity: 1/2 healthy)
+[01:03:40] RUNBOOK ACTION: pin propertylite-blue to surviving subnet subnet-066fc419a1890153a (us-east-2b)
+[01:04:25] tasks now: us-east-2b:2  healthy=2
+TIMING full_capacity_after_operator_action=45.0s full_capacity_after_failure=228.2s
+[01:04:26] data after:  items+digest = 4 bc06f683b7ef15a7 (before: 4 bc06f683b7ef15a7)
+RPO 0: last acknowledged write (DRILL-20261217T010033) present, table digest unchanged
+[01:04:27] RESTORE: re-associating subnet-07f1f908045914411 with acl-0d33cd45d5de11ba3, deleting acl-0403fec701bfe0147
+[01:04:31] service subnets restored to both AZs; AZ rebalancing will spread tasks again
+[01:04:32] done. tasks: us-east-2b:2 
