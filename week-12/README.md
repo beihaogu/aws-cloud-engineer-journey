@@ -190,8 +190,8 @@ Resources were alive for **2 h 13 min** (apply start 23:21Z → destroy end 01:3
 | **Total** | **≈ $0.35** |
 
 The NAT gateway is the biggest line, as in every week. Left running, this
-environment would cost about **$75/month** (NAT $33 + ALB $16 + IPv4 $11 +
-2 tasks $9 + monitoring). The new sha-tagged images stay in ECR at about $0.05/month.
+environment would cost about **$80/month** (NAT $33 + ALB $16 + 2 tasks $18 +
+IPv4 $11 + monitoring). The new sha-tagged images stay in ECR at about $0.05/month.
 Check Cost Explorer the next day for the real figure.
 
 ## Changes from the handbook
