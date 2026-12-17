@@ -1,0 +1,7 @@
+[00:07:57] live=green (f0db5f4) idle=blue -> deploying 374186048566.dkr.ecr.us-east-2.amazonaws.com/property-api:drill-broken-health (version broken-health) to blue
+[00:07:59] registered arn:aws:ecs:us-east-2:374186048566:task-definition/propertylite-prod:4
+[00:07:59] test listener (:8080) -> blue
+[00:08:00] propertylite-blue -> 2 x propertylite-prod:4
+[00:13:40] ABORT: rollout state: arn:aws:ecs:us-east-2:374186048566:task-definition/propertylite-prod:1	COMPLETED. Prod listener untouched (100% green). Scaling blue back to 0.
+[00:13:40] propertylite-blue desired count -> 0
+exit=

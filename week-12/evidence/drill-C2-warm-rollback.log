@@ -1,0 +1,8 @@
+[00:55:52] rolling back: green -> blue
+[00:55:53] blue already has 2 healthy targets (warm standby)
+[00:55:55] prod listener weights: blue=100 green=0
+[00:56:13] http://propertylite-prod-alb-609553138.us-east-2.elb.amazonaws.com serves 97984e1 (10 in a row)
+[00:56:13] prod now serves version 97984e1 from blue
+[00:56:14] test listener (:8080) -> green
+[00:56:15] propertylite-green desired count -> 0
+TIMING total=21s traffic_flip=19.3s
