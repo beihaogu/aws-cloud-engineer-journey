@@ -166,7 +166,33 @@ aws ecs list-clusters
 aws dynamodb list-tables
 ```
 
-COST_AND_TEARDOWN_PLACEHOLDER
+**Teardown on 2026-12-17:** `Destroy complete! Resources: 52 destroyed.` in
+**3 min 04 s**. The sweep above returned nothing. NAT `nat-0d0b513b7c127f62b` is
+`deleted`; no ALBs, target groups, Elastic IPs or stray ENIs; only the default
+VPC is left. Removed by hand afterwards (outside Terraform's state): task-definition
+revisions 2–6 registered by CI/scripts (deregistered) and the `drill-broken-health` image.
+
+> After teardown, a push that touches `propertylite/` or `week-12/scripts/`
+> runs the deploy workflow, which **will fail** (no ALB to find) until the
+> environment is applied again.
+
+### Cost of this run (estimate, us-east-2 on-demand prices)
+
+Resources were alive for **2 h 13 min** (apply start 23:21Z → destroy end 01:35Z).
+
+| Item | Estimate |
+|---|---|
+| NAT gateway: $0.045/h + data processing | ~$0.13 |
+| ALB: $0.0225/h + LCUs (load test) | ~$0.07 |
+| Fargate: ~5.6 task-hours × 0.25 vCPU / 0.5 GB | ~$0.07 |
+| Public IPv4: NAT EIP + 2 ALB IPs at $0.005/h | ~$0.03 |
+| CloudWatch (logs, Container Insights, alarms), DynamoDB on-demand + PITR | ~$0.04 |
+| **Total** | **≈ $0.35** |
+
+The NAT gateway is the biggest line, as in every week. Left running, this
+environment would cost about **$75/month** (NAT $33 + ALB $16 + IPv4 $11 +
+2 tasks $9 + monitoring). The new sha-tagged images stay in ECR at about $0.05/month.
+Check Cost Explorer the next day for the real figure.
 
 ## Changes from the handbook
 
