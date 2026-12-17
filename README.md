@@ -677,3 +677,9 @@ Result: CPU spiked past 70%, held for two datapoints, and the alarm went `OK →
 terraform destroy
 ```
 Kept for Week 12, all within the free tier: dashboard `training-dashboard`, alarm `high-cpu-property-api`, SNS topic `training-alerts`, ECR repo `property-api`.
+
+# Week 12 — Capstone: PropertyLite in production
+
+Everything from Weeks 1–11 consolidated into one Terraform-defined production environment: VPC (2 AZ, private subnets, NAT), ECS Fargate behind an ALB, DynamoDB-backed app, least-privilege IAM, blue/green CI/CD from GitHub Actions, CloudWatch dashboard + alarms + SNS. Depth items: **blue/green with rollback** and an **AZ-failure drill with measured RTO/RPO**.
+
+Full write-up, setup/teardown and measured numbers: [week-12/README.md](week-12/README.md) · [architecture](week-12/architecture.md) · [runbooks](week-12/runbooks/)

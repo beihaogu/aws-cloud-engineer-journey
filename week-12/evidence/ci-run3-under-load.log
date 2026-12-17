@@ -1,0 +1,15 @@
+[01:11:24] live=blue (97984e1) idle=green -> deploying 374186048566.dkr.ecr.us-east-2.amazonaws.com/property-api:b50880b (version b50880b) to green
+[01:11:26] registered arn:aws:ecs:us-east-2:374186048566:task-definition/propertylite-prod:6
+[01:11:27] test listener (:8080) -> green
+[01:11:28] propertylite-green -> 2 x propertylite-prod:6
+[01:14:33] green: 2 healthy targets
+[01:14:33] smoke test OK: green serves b50880b and reads DynamoDB
+[01:14:34] prod listener weights: blue=90 green=10
+[01:14:55] http://propertylite-prod-alb-609553138.us-east-2.elb.amazonaws.com serves b50880b (1 in a row)
+[01:15:27] prod listener weights: blue=0 green=100
+[01:15:44] http://propertylite-prod-alb-609553138.us-east-2.elb.amazonaws.com serves b50880b (10 in a row)
+[01:15:45] test listener (:8080) -> blue
+[01:15:46] propertylite-blue desired count -> 0
+TIMING total=261s cutover=71s
+[01:15:46] DONE: green is live with b50880b; rollback = scripts/rollback.sh
+{"status": "ok", "version": "b50880b"}
