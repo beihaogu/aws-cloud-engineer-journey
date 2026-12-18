@@ -208,6 +208,6 @@ Check Cost Explorer the next day for the real figure.
 
 ## Still to do by hand (handbook checklist)
 
-- [ ] 10-minute screen walkthrough. Link it here.
-- [ ] SAA-C03 practice exam scores + weak-domain notes.
+- [x] 10-minute screen walkthrough: https://youtu.be/l3bGBOpqYd8 (script: [runbooks/walkthrough-script.md](runbooks/walkthrough-script.md))
+- ~~SAA-C03 practice exam scores + weak-domain notes.~~ Skipped: not taking the exam.
 - [ ] Billing dashboard screenshot after teardown.
