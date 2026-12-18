@@ -41,7 +41,7 @@ def load_properties():
 
 @app.route("/health")
 def health():
-    return as_json({"status": "ok", "version": APP_VERSION})
+    return as_json({"status": "ok", "version": APP_VERSION, "env": "prod"})
 
 
 @app.route("/properties")
