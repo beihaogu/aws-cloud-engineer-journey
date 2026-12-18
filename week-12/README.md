@@ -210,4 +210,6 @@ Check Cost Explorer the next day for the real figure.
 
 - [x] 10-minute screen walkthrough: https://youtu.be/l3bGBOpqYd8 (script: [runbooks/walkthrough-script.md](runbooks/walkthrough-script.md))
 - ~~SAA-C03 practice exam scores + weak-domain notes.~~ Skipped: not taking the exam.
-- [ ] Billing dashboard screenshot after teardown.
+- [x] Billing dashboard screenshot after teardown (2026-12-17):
+  [cost summary](evidence/billing-cost-summary.png) shows month-to-date **$0.37**, forecast $0.51;
+  [credits](evidence/billing-credits.png) shows $118.96 of $119.33 remaining. All of it came out of credits.
